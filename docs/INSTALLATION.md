@@ -13,7 +13,7 @@ Recommended baseline:
 - A DNS name if HTTPS will be enabled
 - TCP/80 and TCP/443 reachable when using Let's Encrypt
 
-Use a clean VM for the first deployment whenever possible.
+Use a clean VM for a first deployment. For an existing installation, follow the [upgrade guide](UPGRADE.md). The source build uses Go 1.26.11. The installer can download that Go toolchain using the Go module proxy and checksum database.
 
 ## 2. Prepare DNS
 
@@ -39,10 +39,11 @@ Download and install the release:
 ```bash
 sudo apt update && sudo apt upgrade -y
 sudo apt install -y wget unzip
-wget https://herza.id/routeglass/routeglass-v1.4.3-open-source-release.zip
-unzip routeglass-v1.4.3-open-source-release.zip
-cd routeglass-v1.4.3-open-source-release
-chmod +x installer/install.sh
+release=https://github.com/herzadigital/RouteGlass/releases/download/v1.4.5
+wget "$release/routeglass-1.4.5.zip" "$release/SHA256SUMS"
+sha256sum -c SHA256SUMS --ignore-missing
+unzip routeglass-1.4.5.zip
+cd routeglass-1.4.5
 sudo ./installer/install.sh
 ```
 
@@ -66,7 +67,7 @@ RouteGlass installation completed successfully
 
 Enable rate limiting on public installations to provide lightweight protection against repeated or automated requests from the same source IP.
 
-When enabled, RouteGlass v1.4.3 uses two independent Nginx rate-limit zones:
+When enabled, RouteGlass uses two independent Nginx rate-limit zones:
 
 - `routeglass_web`: 5 requests/second with burst 30 for normal web traffic.
 - `routeglass_diag`: 30 requests/minute with burst 10 for `/api/diagnostics` and `/api/bgp`.
@@ -118,17 +119,20 @@ Provide:
 - SSH port, default `22`
 - Read-only username
 - Path to the private SSH key
+- Path to a verified OpenSSH `known_hosts` file
 
 Example:
 
 ```text
-Juniper NETCONF/SSH address (IP or hostname): 192.0.2.1
+Juniper SSH address (IP or hostname): 192.0.2.1
 Juniper SSH port [22]:
 Juniper read-only username: routeglass
 Path to Juniper private SSH key: /root/juniper_routeglass
+Path to trusted Juniper known_hosts file: /root/juniper_known_hosts
+Junos logical system (optional):
 ```
 
-The private key is copied into `/etc/routeglass/ssh/juniper_routeglass` with restrictive permissions. The installer obtains and pins the router host key in `/etc/routeglass/ssh/juniper_known_hosts`.
+The private key is copied into `/etc/routeglass/ssh/juniper_routeglass` with restrictive permissions. The installer copies the supplied host-key file to `/etc/routeglass/ssh/juniper_known_hosts`. See [Juniper setup](JUNIPER.md) for host-key verification and the optional logical system.
 
 #### VyOS
 
@@ -138,6 +142,7 @@ Provide:
 - SSH port, default 22
 - Dedicated read-only username
 - Path to the private SSH key
+- Path to a verified OpenSSH `known_hosts` file
 
 Example:
 
@@ -146,9 +151,10 @@ VyOS SSH address (IP or hostname): 192.0.2.1
 VyOS SSH port [22]:
 VyOS read-only username: routeglass
 Path to VyOS private SSH key: /root/vyos_routeglass
+Path to trusted VyOS known_hosts file: /root/vyos_known_hosts
 ```
 
-The private key is copied into /etc/routeglass/ssh/vyos_routeglass with restrictive permissions. The installer obtains and pins the VyOS SSH host key in /etc/routeglass/ssh/vyos_known_hosts.
+The private key is copied into /etc/routeglass/ssh/vyos_routeglass with restrictive permissions. The installer copies the verified VyOS host-key file to `/etc/routeglass/ssh/vyos_known_hosts`. Verify its fingerprint through the router console before installation.
 
 RouteGlass uses SSH to execute read-only FRRouting vtysh commands and requests JSON output for route and BGP lookups. 
 
@@ -172,7 +178,7 @@ Only one BGP backend can be configured per RouteGlass installation.
 
 Choose `y` only after DNS is pointing to the VM and TCP/80 is reachable from the Internet.
 
-When HTTPS provisioning succeeds, the v1.4.3 installer enables HSTS with `max-age=31536000`. The policy intentionally does not use `includeSubDomains`.
+When HTTPS provisioning succeeds, the installer enables HSTS with `max-age=31536000`. The policy intentionally does not use `includeSubDomains`.
 
 HSTS is added only after Certbot successfully provisions HTTPS. If HTTPS is skipped during installation and enabled manually later, review the Nginx security-header configuration and enable HSTS after HTTPS has been verified.
 
@@ -192,7 +198,7 @@ For the public site:
 
 ```bash
 curl -I http://your-domain.example
-curl -Ik https://your-domain.example
+curl -I https://your-domain.example
 ```
 
 ## 6. Service Management
@@ -203,9 +209,9 @@ sudo systemctl restart nginx
 sudo journalctl -u routeglass -f
 ```
 
-## 7. Reinstallation
+## 7. Upgrades
 
-Back up `/etc/routeglass/` before reinstalling if you need to preserve backend credentials or keys. Use a clean VM for the safest validation of a release.
+Follow the [upgrade guide](UPGRADE.md) to preserve backend credentials, test files, and Nginx configuration.
 
 ## VyOS
 

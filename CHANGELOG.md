@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.4.5] - 2026-11-25
+
+- Parse Junos route XML for IPv4 and IPv6, including active route entries, next hops, AS paths and communities.
+- Support an optional, operator-configured Junos logical system per instance.
+- Preserve the BGP JSON response structure and sanitized public backend errors.
+- Validate diagnostic IP addresses and DNS names before invoking utilities.
+- Use only the configured SSH host-key file for Junos and VyOS. The installer requires independently verified host-key pins.
+- Build with Go 1.26.11 and document the in-place upgrade and rollback procedure.
+
 All notable changes to RouteGlass are documented in this file.
 
 ## [1.4.3] - 2026-08-30

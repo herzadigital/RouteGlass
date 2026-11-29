@@ -6,13 +6,35 @@ ok(){ echo "[OK] $1"; }
 step(){ echo; echo "==> $1"; }
 fail(){ echo "[ERROR] $1"; exit 1; }
 
+verify_host_pin(){
+ local host="$1" port="$2" pinfile="$3"
+ if [[ "$port" != 22 ]]; then host="[$host]:$port"; fi
+ ssh-keygen -F "$host" -f "$pinfile" >/dev/null || fail "No matching SSH host key in the trusted known_hosts file."
+}
+
+install_ssh_files(){
+ local private_key="$1" known_hosts="$2" backend="$3"
+ local dest=/etc/routeglass/ssh
+ install -d -m 0755 -o root -g root "$dest"
+ if [[ ! "$private_key" -ef "$dest/"$backend"_routeglass" ]]; then
+   install -m 0600 -o routeglass -g routeglass "$private_key" "$dest/"$backend"_routeglass"
+ fi
+ if [[ ! "$known_hosts" -ef "$dest/"$backend"_known_hosts" ]]; then
+   install -m 0644 -o root -g root "$known_hosts" "$dest/"$backend"_known_hosts"
+ fi
+ chown routeglass:routeglass "$dest/"$backend"_routeglass"
+ chmod 0600 "$dest/"$backend"_routeglass"
+ chown root:root "$dest/"$backend"_known_hosts"
+ chmod 0644 "$dest/"$backend"_known_hosts"
+}
+
 [ "${EUID}" -eq 0 ] || fail "Run as root: sudo ./installer/install.sh"
 command -v apt-get >/dev/null || fail "This installer currently supports Debian/Ubuntu systems only."
 . /etc/os-release
 [ "${ID:-}" = "ubuntu" ] || fail "Supported OS: Ubuntu. Detected: ${PRETTY_NAME:-unknown}"
 
 echo "================================================"
-echo " RouteGlass v1.4.3 - Open Source Release Installer"
+echo " RouteGlass v1.4.5 Installer"
 echo " Author: Hernan Gibran Ramadhan"
 echo " Developed by PT Herza Digital Indonesia"
 echo "================================================"
@@ -41,8 +63,8 @@ MK_ENABLED=false
 JN_ENABLED=false
 VY_ENABLED=false
 MK_ADDR=""; MK_USER=""; MK_PASS=""; MK_CA_SOURCE=""
-JN_ADDR=""; JN_PORT="22"; JN_USER=""; JN_KEY_SOURCE=""
-VY_ADDR=""; VY_PORT="22"; VY_USER=""; VY_KEY_SOURCE=""
+JN_ADDR=""; JN_PORT="22"; JN_USER=""; JN_KEY_SOURCE=""; JN_HOST_PIN=""; JN_LOGICAL_SYSTEM=""
+VY_ADDR=""; VY_PORT="22"; VY_USER=""; VY_KEY_SOURCE=""; VY_HOST_PIN=""
 if [[ "${BGP_ENABLE,,}" == "y" || "${BGP_ENABLE,,}" == "yes" ]]; then
   echo
   echo "Select BGP Router Backend:"
@@ -68,11 +90,14 @@ if [[ "${BGP_ENABLE,,}" == "y" || "${BGP_ENABLE,,}" == "yes" ]]; then
       ;;
     2)
       JN_ENABLED=true
-      read -rp "Juniper NETCONF/SSH address (IP or hostname): " JN_ADDR
+      read -rp "Juniper SSH address (IP or hostname): " JN_ADDR
       read -rp "Juniper SSH port [22]: " JN_PORT; JN_PORT="${JN_PORT:-22}"
       read -rp "Juniper read-only username: " JN_USER
       read -rp "Path to Juniper private SSH key: " JN_KEY_SOURCE
-      [[ -n "$JN_ADDR" && -n "$JN_USER" && -f "$JN_KEY_SOURCE" && "$JN_PORT" =~ ^[0-9]+$ && "$JN_PORT" -ge 1 && "$JN_PORT" -le 65535 ]] || fail "Invalid Juniper configuration or SSH key file."
+      read -rp "Path to trusted Juniper known_hosts file: " JN_HOST_PIN
+      read -rp "Junos logical system (optional): " JN_LOGICAL_SYSTEM
+      [[ -z "$JN_LOGICAL_SYSTEM" || ( "$JN_LOGICAL_SYSTEM" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$ && "${JN_LOGICAL_SYSTEM,,}" != "all" ) ]] || fail "Invalid Junos logical system name."
+      [[ -n "$JN_ADDR" && -n "$JN_USER" && -f "$JN_KEY_SOURCE" && -s "$JN_HOST_PIN" && "$JN_PORT" =~ ^[0-9]+$ && "$JN_PORT" -ge 1 && "$JN_PORT" -le 65535 ]] || fail "Invalid Juniper configuration, SSH key, or trusted known_hosts file."
       ;;
     3)
       VY_ENABLED=true
@@ -80,7 +105,8 @@ if [[ "${BGP_ENABLE,,}" == "y" || "${BGP_ENABLE,,}" == "yes" ]]; then
       read -rp "VyOS SSH port [22]: " VY_PORT; VY_PORT="${VY_PORT:-22}"
       read -rp "VyOS read-only username: " VY_USER
       read -rp "Path to VyOS private SSH key: " VY_KEY_SOURCE
-      [[ -n "$VY_ADDR" && -n "$VY_USER" && -f "$VY_KEY_SOURCE" && "$VY_PORT" =~ ^[0-9]+$ && "$VY_PORT" -ge 1 && "$VY_PORT" -le 65535 ]] || fail "Invalid VyOS configuration or SSH key file."
+      read -rp "Path to trusted VyOS known_hosts file: " VY_HOST_PIN
+      [[ -n "$VY_ADDR" && -n "$VY_USER" && -f "$VY_KEY_SOURCE" && -s "$VY_HOST_PIN" && "$VY_PORT" =~ ^[0-9]+$ && "$VY_PORT" -ge 1 && "$VY_PORT" -le 65535 ]] || fail "Invalid VyOS configuration, SSH key, or trusted known_hosts file."
       ;;
     *) fail "Invalid BGP backend selection. Choose 1, 2 or 3." ;;
   esac
@@ -109,6 +135,8 @@ if [ "${GO_MAJOR:-0}" -lt 1 ] || { [ "${GO_MAJOR:-0}" -eq 1 ] && [ "${GO_MIN:-0}
 fi
 command -v certbot >/dev/null
 command -v ping >/dev/null
+if [[ "$JN_ENABLED" == true ]]; then verify_host_pin "$JN_ADDR" "$JN_PORT" "$JN_HOST_PIN"; fi
+if [[ "$VY_ENABLED" == true ]]; then verify_host_pin "$VY_ADDR" "$VY_PORT" "$VY_HOST_PIN"; fi
 ok "Dependencies installed"
 
 step "2/11 Creating RouteGlass user and directories"
@@ -118,7 +146,7 @@ ok "User and directories ready"
 
 step "3/11 Building RouteGlass"
 cd "$ROOT"
-go build -o /opt/routeglass/bin/routeglass-server ./cmd/routeglass-server
+GOTOOLCHAIN=go1.26.11 go build -o /opt/routeglass/bin/routeglass-server ./cmd/routeglass-server
 [ -x /opt/routeglass/bin/routeglass-server ] || fail "RouteGlass binary was not created."
 chown routeglass:routeglass /opt/routeglass/bin/routeglass-server
 ok "RouteGlass binary built"
@@ -165,25 +193,16 @@ json.dump(c,open(p,'w'),indent=2)
 PY2
 fi
 if [[ "$JN_ENABLED" == "true" ]]; then
- install -d -m 0755 /etc/routeglass/ssh
- install -m 0600 "$JN_KEY_SOURCE" /etc/routeglass/ssh/juniper_routeglass
- chown -R routeglass:routeglass /etc/routeglass/ssh
- # Pin the current SSH host key into a dedicated known_hosts file.
- ssh-keyscan -p "$JN_PORT" -H "$JN_ADDR" > /etc/routeglass/ssh/juniper_known_hosts 2>/dev/null || fail "Unable to retrieve Juniper SSH host key."
- chown routeglass:routeglass /etc/routeglass/ssh/juniper_known_hosts; chmod 0644 /etc/routeglass/ssh/juniper_known_hosts
- python3 - "$JN_ADDR" "$JN_PORT" "$JN_USER" <<'PY3'
+ install_ssh_files "$JN_KEY_SOURCE" "$JN_HOST_PIN" juniper
+ python3 - "$JN_ADDR" "$JN_PORT" "$JN_USER" "$JN_LOGICAL_SYSTEM" <<'PY3'
 import json,sys
 p='/etc/routeglass/config.json'; c=json.load(open(p))
-c['juniper']={'enabled':True,'address':sys.argv[1],'port':int(sys.argv[2]),'username':sys.argv[3],'private_key_file':'/etc/routeglass/ssh/juniper_routeglass','known_hosts_file':'/etc/routeglass/ssh/juniper_known_hosts','timeout_seconds':8}
+c['juniper']={'enabled':True,'address':sys.argv[1],'port':int(sys.argv[2]),'username':sys.argv[3],'private_key_file':'/etc/routeglass/ssh/juniper_routeglass','known_hosts_file':'/etc/routeglass/ssh/juniper_known_hosts','logical_system':sys.argv[4],'timeout_seconds':8}
 json.dump(c,open(p,'w'),indent=2)
 PY3
 fi
 if [[ "$VY_ENABLED" == "true" ]]; then
- install -d -m 0755 /etc/routeglass/ssh
- install -m 0600 "$VY_KEY_SOURCE" /etc/routeglass/ssh/vyos_routeglass
- chown -R routeglass:routeglass /etc/routeglass/ssh
- ssh-keyscan -p "$VY_PORT" -H "$VY_ADDR" > /etc/routeglass/ssh/vyos_known_hosts 2>/dev/null || fail "Unable to retrieve VyOS SSH host key."
- chown routeglass:routeglass /etc/routeglass/ssh/vyos_known_hosts; chmod 0644 /etc/routeglass/ssh/vyos_known_hosts
+ install_ssh_files "$VY_KEY_SOURCE" "$VY_HOST_PIN" vyos
  python3 - "$VY_ADDR" "$VY_PORT" "$VY_USER" <<'PY4'
 import json,sys
 p='/etc/routeglass/config.json'; c=json.load(open(p))

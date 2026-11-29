@@ -22,6 +22,7 @@ type JuniperConfig struct {
 	Username       string `json:"username"`
 	PrivateKeyFile string `json:"private_key_file"`
 	KnownHostsFile string `json:"known_hosts_file"`
+	LogicalSystem  string `json:"logical_system,omitempty"`
 	TimeoutSeconds int    `json:"timeout_seconds"`
 }
 type VyOSConfig struct {

@@ -24,14 +24,16 @@ func (c *Client) run(ctx context.Context, command string) ([]byte, error) {
 
 	args := []string{
 		"-6",
+		"-F", "/dev/null",
 		"-i", c.cfg.PrivateKeyFile,
 		"-p", fmt.Sprint(c.cfg.Port),
 		"-o", "BatchMode=yes",
 		"-o", "IdentitiesOnly=yes",
 		"-o", "StrictHostKeyChecking=yes",
+		"-o", "GlobalKnownHostsFile=/dev/null",
 		"-o", "UserKnownHostsFile=" + c.cfg.KnownHostsFile,
 		"-o", "ConnectTimeout=5",
-		c.cfg.Username + "@" + c.cfg.Address,
+		"--", c.cfg.Username + "@" + c.cfg.Address,
 		command,
 	}
 
@@ -133,8 +135,8 @@ func pathInfo(v any) (asPath, nextHop string) {
 
 func (c *Client) Lookup(ctx context.Context, target string) (mikrotik.Result, error) {
 	ip, err := netip.ParseAddr(target)
-	if err != nil {
-		return mikrotik.Result{}, errors.New("target must be a valid IPv4 or IPv6 address")
+	if err != nil || ip.Zone() != "" {
+		return mikrotik.Result{}, errors.New("target must be a valid IPv4 or IPv6 address without a zone")
 	}
 	out, err := c.run(ctx, routeCommand(ip))
 	if err != nil {

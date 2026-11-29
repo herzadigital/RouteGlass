@@ -1,4 +1,4 @@
-# RouteGlass v1.4.3
+# RouteGlass v1.4.5
 
 RouteGlass is an Open Source web-based network looking glass platform for network operators. It provides Ping, MTR, Traceroute, optional downloadable test files, visitor IP visibility, and optional BGP route lookup backed by MikroTik RouterOS v7, Juniper Junos, or VyOS / FRRouting.
 
@@ -25,10 +25,11 @@ RouteGlass is an Open Source web-based network looking glass platform for networ
 ```bash
 sudo apt update && sudo apt upgrade -y
 sudo apt install -y wget unzip
-wget https://herza.id/routeglass/routeglass-v1.4.3-open-source-release.zip
-unzip routeglass-v1.4.3-open-source-release.zip
-cd routeglass-v1.4.3-open-source-release
-chmod +x installer/install.sh
+release=https://github.com/herzadigital/RouteGlass/releases/download/v1.4.5
+wget "$release/routeglass-1.4.5.zip" "$release/SHA256SUMS"
+sha256sum -c SHA256SUMS --ignore-missing
+unzip routeglass-1.4.5.zip
+cd routeglass-1.4.5
 sudo ./installer/install.sh
 ```
 
@@ -70,6 +71,7 @@ Port `22` is the default because RouteGlass is distributed as a general-purpose 
 ## Documentation
 
 - [Installation Guide](docs/INSTALLATION.md)
+- [Upgrade Guide](docs/UPGRADE.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Security](docs/SECURITY.md)
 - [Test Files](docs/TEST-FILES.md)
@@ -81,6 +83,14 @@ Port `22` is the default because RouteGlass is distributed as a general-purpose 
 ## License and Notices
 
 See [LICENSE](LICENSE), [NOTICE](NOTICE), [ATTRIBUTION.md](ATTRIBUTION.md), and [TRADEMARKS.md](TRADEMARKS.md).
+
+## Release Notes for v1.4.5
+
+- Parse Junos XML route replies and preserve the existing JSON API.
+- Allow an optional Junos logical system per RouteGlass instance.
+- Validate diagnostic targets before running network utilities.
+- Require verified SSH host-key pins for new Junos and VyOS installations.
+- Build with Go 1.26.11. See the [changelog](CHANGELOG.md) for details.
 
 ## Release Notes: v1.4.3
 

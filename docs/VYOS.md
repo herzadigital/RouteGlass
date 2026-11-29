@@ -29,7 +29,7 @@ Select backend `3` and provide:
 - dedicated read-only username
 - path to the private SSH key on the server running the installer
 
-The installer copies the key to `/etc/routeglass/ssh/vyos_routeglass`, pins the current SSH host key in `/etc/routeglass/ssh/vyos_known_hosts`, and writes the connection details to `/etc/routeglass/config.json`.
+The installer copies the key to `/etc/routeglass/ssh/vyos_routeglass`, copies the independently verified OpenSSH host-key file to `/etc/routeglass/ssh/vyos_known_hosts`, and writes the connection details to `/etc/routeglass/config.json`.
 
 ## Security notes
 
